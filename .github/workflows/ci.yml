@@ -32,9 +32,16 @@ jobs:
           [ -f "$jar" ] || curl -sSfL --create-dirs --retry 5 --retry-delay 10 --retry-all-errors -o "$jar" \
             https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
           echo "ANTLR_JAR=$jar" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: antlr4 for node
+        run: |
+          npm install --prefix "$RUNNER_TEMP/js" --no-save antlr4@4.13.2
+          echo "ANTLR4_JS_MODULES=$RUNNER_TEMP/js/node_modules" >> "$GITHUB_ENV"
       - run: pip install -e . pytest ruff
       - run: ruff check . && ruff format --check .
-      - run: pytest -q
+      - run: pytest -q -rs
 
   releases:
     runs-on: ubuntu-latest
@@ -61,5 +68,12 @@ jobs:
           [ -f "$jar" ] || curl -sSfL --create-dirs --retry 5 --retry-delay 10 --retry-all-errors -o "$jar" \
             https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
           echo "ANTLR_JAR=$jar" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: antlr4 for node
+        run: |
+          npm install --prefix "$RUNNER_TEMP/js" --no-save antlr4@4.13.2
+          echo "ANTLR4_JS_MODULES=$RUNNER_TEMP/js/node_modules" >> "$GITHUB_ENV"
       - run: pip install .
       - run: scripts/check_release.sh ${{ matrix.branch }}

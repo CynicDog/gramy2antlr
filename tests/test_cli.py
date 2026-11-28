@@ -49,3 +49,24 @@ def test_keywords(tmp_path, capsys):
     assert main(["keywords", KW, "-o", str(out), "--package", "p"]) == 0
     assert "public final class PgKeywords" in out.read_text()
     assert "101 reserved words" in capsys.readouterr().out
+
+
+def test_javascript_target(tmp_path):
+    assert main(["convert", GRAM, KW, "-o", str(tmp_path), "-q", "-t", "javascript"]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["PgLexer.g4", "PgLexerBase.js", "PgParser.g4"]
+    lexer = (tmp_path / "PgLexer.g4").read_text()
+    assert "{ this.handleOperator(); }" in lexer and "{!this.standardConformingStrings}?" in lexer
+    assert "export default class PgLexerBase extends antlr4.Lexer" in (tmp_path / "PgLexerBase.js").read_text()
+
+
+def test_a_package_is_javas_only(tmp_path, capsys):
+    assert main(["convert", GRAM, KW, "-o", str(tmp_path), "-t", "javascript", "--package", "p"]) == 2
+    assert "--package is Java's" in capsys.readouterr().err
+
+
+def test_keywords_as_a_javascript_module(tmp_path, capsys):
+    out = tmp_path / "keywords.mjs"
+    assert main(["keywords", KW, "-o", str(out)]) == 0
+    text = out.read_text()
+    assert "export const RESERVED = new Set([" in text and "'select'" in text
+    assert main(["keywords", KW, "-o", str(tmp_path / "keywords.txt")]) == 2

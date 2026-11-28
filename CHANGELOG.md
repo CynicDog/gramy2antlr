@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- `convert -t javascript` writes the lexer's actions for ANTLR's JavaScript target and a `PgLexerBase.js` for the
+  `antlr4` package. The parser grammar is the same for every target.
+- `keywords -o FILE.mjs` (or `.js`) writes the reserved words as a JavaScript module.
+- `--no-base` names what `--no-java` did; `--no-java` still works.
+- The end-to-end tests and the release check run on Node as well as the JVM.
+
 ## 0.1.0
 
 - `gramy2antlr convert` writes PgParser.g4, PgLexer.g4 and PgLexerBase.java from a release's gram.y and kwlist.h.

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The converted grammar built with ANTLR and run on the JVM: PostgreSQL 18's verdicts and groupings.
+"""The converted grammar built with ANTLR for each target and run: PostgreSQL 18's verdicts and groupings.
 
-Needs java, javac and the ANTLR complete jar (ANTLR_JAR, else ~/.m2's 4.13.2); skipped without them."""
+Every target needs java and the ANTLR complete jar (ANTLR_JAR, else ~/.m2's 4.13.2). Java needs javac; JavaScript
+needs node and a node_modules folder holding the antlr4 package, 4.13.2 (ANTLR4_JS_MODULES). A target without its
+tools is skipped."""
 
 import os
 import shutil
@@ -16,10 +18,15 @@ from gramy2antlr.cli import main
 JAR = Path(
     os.environ.get("ANTLR_JAR", Path.home() / ".m2/repository/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar")
 )
-pytestmark = pytest.mark.skipif(
-    not (JAR.is_file() and shutil.which("java") and shutil.which("javac")),
-    reason="java, javac and the ANTLR jar (ANTLR_JAR) are needed",
-)
+JS_MODULES = os.environ.get("ANTLR4_JS_MODULES", "")
+LANGUAGE = {"java": "Java", "javascript": "JavaScript"}
+READY = {
+    "java": JAR.is_file() and bool(shutil.which("java") and shutil.which("javac")),
+    "javascript": JAR.is_file()
+    and bool(shutil.which("java") and shutil.which("node"))
+    and bool(JS_MODULES)
+    and (Path(JS_MODULES) / "antlr4").is_dir(),
+}
 
 # each statement as PostgreSQL 18 reads it: a_expr and b_expr nodes of more than one child bracketed; None, refused
 CASES = [
@@ -57,44 +64,49 @@ CASES = [
     ("SELECT FROM", None),
     ("SELEC 1", None),
     ("SELECT $$never closed", None),
+    ("SELECT $2147483647", "SELECT $2147483647"),
+    ("SELECT $2147483648", None),  # parameter number too large
 ]
 
 
-@pytest.fixture(scope="module")
-def parse(tmp_path_factory):
-    out = tmp_path_factory.mktemp("antlr")
-    assert main(["convert", str(PG18 / "gram.y"), str(PG18 / "kwlist.h"), "-o", str(out), "-q", "--strict"]) == 0
+def _build_java(out):
     shutil.copy(HERE / "java" / "Parse.java", out)
-    subprocess.run(
-        ["java", "-Xmx2g", "-jar", str(JAR), "-no-listener", "-no-visitor", "-Werror", "PgLexer.g4", "PgParser.g4"],
-        cwd=out,
-        check=True,
-    )
-    subprocess.run(
-        ["javac", "-nowarn", "-cp", str(JAR), "-d", "classes"] + sorted(p.name for p in out.glob("*.java")),
-        cwd=out,
-        check=True,
-    )
+    sources = sorted(p.name for p in out.glob("*.java"))
+    subprocess.run(["javac", "-nowarn", "-cp", str(JAR), "-d", "classes", *sources], cwd=out, check=True)
+    return ["java", "-cp", f"classes{os.pathsep}{JAR}", "Parse"]
 
-    def run(lines):
-        r = subprocess.run(
-            ["java", "-cp", f"classes{os.pathsep}{JAR}", "Parse"],
-            cwd=out,
-            check=True,
-            text=True,
-            encoding="utf-8",
-            input="".join(s + "\x1e" for s in lines),
-            capture_output=True,
-        )
+
+def _build_javascript(out):
+    shutil.copy(HERE / "javascript" / "parse.mjs", out)
+    (out / "package.json").write_text('{"type": "module"}\n')  # ANTLR writes ES modules with a .js extension
+    (out / "node_modules").symlink_to(Path(JS_MODULES).resolve(), target_is_directory=True)
+    return ["node", "parse.mjs"]
+
+
+@pytest.fixture(scope="module", params=list(LANGUAGE))
+def parse(request, tmp_path_factory):
+    target = request.param
+    if not READY[target]:
+        pytest.skip(f"the {target} target's tools are missing")
+    out = tmp_path_factory.mktemp(target)
+    args = ["convert", str(PG18 / "gram.y"), str(PG18 / "kwlist.h"), "-o", str(out), "-q", "--strict", "-t", target]
+    assert main(args) == 0
+    antlr = ["java", "-Xmx2g", "-jar", str(JAR), f"-Dlanguage={LANGUAGE[target]}", "-no-listener", "-no-visitor"]
+    subprocess.run([*antlr, "-Werror", "PgLexer.g4", "PgParser.g4"], cwd=out, check=True)
+    command = _build_java(out) if target == "java" else _build_javascript(out)
+
+    def run(statements):
+        stdin = "".join(s + "\x1e" for s in statements)
+        r = subprocess.run(command, cwd=out, check=True, encoding="utf-8", capture_output=True, input=stdin)
         return r.stdout.split("\x1e")[:-1]
 
     return run
 
 
 def test_postgresql_verdicts_and_grouping(parse):
-    got = parse([sql for sql, _ in CASES])
+    statements = [sql for sql, _ in CASES]
     want = ["error" if tree is None else f"ok {tree}" for _, tree in CASES]
-    assert list(zip([sql for sql, _ in CASES], got)) == list(zip([sql for sql, _ in CASES], want))
+    assert list(zip(statements, parse(statements))) == list(zip(statements, want))
 
 
 def test_a_string_continues_only_across_a_newline(parse):

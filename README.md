@@ -2,7 +2,7 @@
 
 PostgreSQL's parser is written in bison: `src/backend/parser/gram.y`, with its keywords in
 `src/include/parser/kwlist.h`. gramy2antlr converts those two files into an ANTLR 4 grammar, so a program outside the
-server can parse SQL exactly as PostgreSQL does. The grammar is converted mechanically, not written by hand, so a new
+server can parse SQL exactly as PostgreSQL does, in Java or JavaScript. The grammar is converted mechanically, not written by hand, so a new
 release is a new conversion.
 
 Measured on PostgreSQL 18, with the server deciding what parses: 52,798 unique statements from its regression suite,
@@ -26,13 +26,33 @@ gramy2antlr convert gram.y kwlist.h -o grammar/ --package com.example.pg
 java -jar antlr-4.13.2-complete.jar -package com.example.pg -visitor grammar/PgLexer.g4 grammar/PgParser.g4
 ```
 
+For JavaScript, give `-t javascript` and generate with ANTLR's JavaScript target. The generated files are ES modules
+that import the `antlr4` package (4.13.2), so the folder needs `"type": "module"` in its `package.json`:
+
+```sh
+gramy2antlr convert gram.y kwlist.h -o grammar/ -t javascript
+java -jar antlr-4.13.2-complete.jar -Dlanguage=JavaScript -visitor grammar/PgLexer.g4 grammar/PgParser.g4
+npm install antlr4@4.13.2
+```
+
+```js
+import antlr4 from 'antlr4';
+import PgLexer from './grammar/PgLexer.js';
+import PgParser from './grammar/PgParser.js';
+
+const lexer = new PgLexer(antlr4.CharStreams.fromString('SELECT 1 + 2 * 3'));
+const tree = new PgParser(new antlr4.CommonTokenStream(lexer)).root();
+```
+
 `convert` writes three files:
 
-- `PgParser.g4`: gram.y's 700-odd rules, with `root : stmtmulti EOF` as the entry.
-- `PgLexer.g4`: scan.l as lexer rules, plus one rule for each keyword in kwlist.h.
-- `PgLexerBase.java`: what a lexer rule cannot express. That is scan.l's operator trimming, dollar-quoted strings, a
-  parameter number above `INT_MAX`, and `1..2` read as an integer followed by `..`. It is written once and then left
-  alone, so you can edit it. `--overwrite-base` replaces it, and `--no-java` skips it.
+- `PgParser.g4`: gram.y's 700-odd rules, with `root : stmtmulti EOF` as the entry. It is the same for every target.
+- `PgLexer.g4`: scan.l as lexer rules, plus one rule for each keyword in kwlist.h. Its few actions are written for the
+  target: `handleOperator()` for Java, `this.handleOperator()` for JavaScript.
+- `PgLexerBase.java` or `PgLexerBase.js`: what a lexer rule cannot express. That is scan.l's operator trimming,
+  dollar-quoted strings, a parameter number above `INT_MAX`, and `1..2` read as an integer followed by `..`. It is
+  written once and then left alone, so you can edit it. `--overwrite-base` replaces it, and `--no-base` skips it.
+  `--package` sets the Java class's package and is refused for JavaScript.
 
 Other options:
 
@@ -40,8 +60,9 @@ Other options:
   for `.psql` scripts.
 - `--strict`: exits 1 on a warning, for example a token the parser uses that no lexer rule defines.
 
-`gramy2antlr keywords kwlist.h -o PgKeywords.java --package p` writes the reserved words as a Java `Set`. Use it for
-code that must decide when a name needs quoting.
+`gramy2antlr keywords kwlist.h -o PgKeywords.java --package p` writes the reserved words as a Java `Set`;
+`-o keywords.mjs` writes them as a JavaScript module exporting `RESERVED`. Use it for code that must decide when a name
+needs quoting.
 
 ## What the conversion does
 
@@ -60,9 +81,9 @@ code that must decide when a name needs quoting.
 ## Which releases
 
 The tests hold the conversion of REL_18_STABLE, vendored under `tests/data`, to the golden grammar in `tests/golden`.
-They also build that grammar with ANTLR and javac, and parse statements whose verdict and grouping are PostgreSQL's.
-CI converts and builds REL_14_STABLE to REL_19_STABLE and `master` every week, with warnings as errors
-(`scripts/check_release.sh`).
+They also build that grammar with ANTLR for Java and for JavaScript, and parse the same statements on the JVM and on
+Node: each statement's verdict and grouping are PostgreSQL's, on both. CI converts and builds REL_14_STABLE to
+REL_19_STABLE and `master` every week for both targets, with warnings as errors (`scripts/check_release.sh`).
 
 The lexer template follows PostgreSQL 18's scan.l with `standard_conforming_strings` on; the
 `standardConformingStrings` field of the lexer turns it off. For releases before 16, the lexer accepts slightly more
@@ -72,7 +93,8 @@ than the server does: underscores in numbers, and `0x`, `0o` and `0b` integers. 
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e . pytest ruff
-.venv/bin/pytest -q                          # ANTLR_JAR, java and javac for the end-to-end tests
+npm install --prefix .js --no-save antlr4@4.13.2
+ANTLR4_JS_MODULES=$PWD/.js/node_modules .venv/bin/pytest -q -rs   # also ANTLR_JAR, java, javac and node
 .venv/bin/ruff check . && .venv/bin/ruff format .
 .venv/bin/python tests/regolden.py           # when a change to the output is meant
 ```

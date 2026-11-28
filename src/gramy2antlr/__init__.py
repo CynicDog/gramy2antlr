@@ -4,5 +4,5 @@
 from .bison import GrammarError
 from .convert import Result, convert
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["GrammarError", "Result", "__version__", "convert"]

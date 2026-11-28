@@ -31,3 +31,10 @@ def test_psql_meta_commands_add_one_rule_and_nothing_else(pg18):
 def test_no_placeholder_is_left(pg18):
     r = convert(*pg18, psql_meta_commands=True)
     assert "@@" not in r.lexer and "@@" not in r.parser
+
+
+def test_the_javascript_target_changes_only_the_lexers_actions(pg18):
+    java, js = convert(*pg18), convert(*pg18, target="javascript")
+    assert js.parser == java.parser
+    changed = [(a, b) for a, b in zip(java.lexer.splitlines(), js.lexer.splitlines()) if a != b]
+    assert len(changed) == 6 and all("this." in b and b.replace("this.", "") == a for a, b in changed)
