@@ -22,10 +22,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/antlr
+          key: antlr-4.13.2
       - name: ANTLR
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/antlr.jar" https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
-          echo "ANTLR_JAR=$RUNNER_TEMP/antlr.jar" >> "$GITHUB_ENV"
+          jar=~/antlr/antlr4-4.13.2-complete.jar
+          [ -f "$jar" ] || curl -sSfL --create-dirs --retry 5 --retry-delay 10 --retry-all-errors -o "$jar" \
+            https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
+          echo "ANTLR_JAR=$jar" >> "$GITHUB_ENV"
       - run: pip install -e . pytest ruff
       - run: ruff check . && ruff format --check .
       - run: pytest -q
@@ -45,9 +51,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/antlr
+          key: antlr-4.13.2
       - name: ANTLR
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/antlr.jar" https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
-          echo "ANTLR_JAR=$RUNNER_TEMP/antlr.jar" >> "$GITHUB_ENV"
+          jar=~/antlr/antlr4-4.13.2-complete.jar
+          [ -f "$jar" ] || curl -sSfL --create-dirs --retry 5 --retry-delay 10 --retry-all-errors -o "$jar" \
+            https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar
+          echo "ANTLR_JAR=$jar" >> "$GITHUB_ENV"
       - run: pip install .
       - run: scripts/check_release.sh ${{ matrix.branch }}
