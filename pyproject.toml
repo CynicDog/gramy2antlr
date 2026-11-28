@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gramy2antlr"
+dynamic = ["version"]
+description = "PostgreSQL's own grammar, gram.y and kwlist.h, converted into an ANTLR 4 parser and lexer"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["postgresql", "antlr", "bison", "sql", "grammar", "parser"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+    "Topic :: Software Development :: Compilers",
+]
+
+[project.urls]
+Repository = "https://github.com/CynicDog/gramy2antlr"
+
+[project.scripts]
+gramy2antlr = "gramy2antlr.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "gramy2antlr.__version__" }
+
+[tool.setuptools.package-data]
+gramy2antlr = ["templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
